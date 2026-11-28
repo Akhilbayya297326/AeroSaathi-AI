@@ -4,9 +4,9 @@
 
 **Public repository** — [AeroSaathi AI on GitHub](https://github.com/Akhilbayya297326/AeroSaathi-AI)
 
-**Deployed application** — [AeroSaathi AI](https://aerosaathi-clean-air-studio.banudeep1234.chatgpt.site)
+**Deployed application** — Use the verified production URL in the repository README.
 
-**Demo file** — [Captioned walkthrough](demo/aerosaathi-walkthrough.webm). The competition asks for an unlisted YouTube link or an accessible Google Drive link. Upload this file to the chosen service and use its sharing URL in that field.
+**Demo file** — [Captioned walkthrough](demo/aerosaathi-walkthrough.webm). [Google Drive video](https://drive.google.com/file/d/1Jee41yQkB0swhutBWnBRiBrsWROCpSiG/view). Verify that judges can view the video before submitting.
 
 ## Changes and updates for the platform
 
@@ -25,4 +25,3 @@ The Decision Twin traces the affected commitments, compares feasible alternative
 Explore the app and source code through the links above. #PromptWars #AirQuality #ResponsibleAI
 
 Publish the post from the intended LinkedIn account and use the resulting post permalink in the submission form.
-

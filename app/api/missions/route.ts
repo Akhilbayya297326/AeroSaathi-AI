@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { missionStore } from "../../../lib/mission-store";
 import { cities, indiaDay } from "../../../lib/model";
 import { missions } from "../../../lib/missions";
 import { input, limited } from "../../../lib/api-guard";
@@ -8,15 +8,8 @@ export async function GET(req: Request) {
   if (!Object.hasOwn(cities, city))
     return Response.json({ error: "Unknown city" }, { status: 400 });
   try {
-    const data = await env
-      .DB!.prepare(
-        "SELECT mission,COUNT(*) AS total FROM contributions WHERE city=? AND day=? GROUP BY mission",
-      )
-      .bind(city, indiaDay())
-      .all();
-    return Response.json({
-      totals: Object.fromEntries(data.results.map((r) => [r.mission, r.total])),
-    });
+    const store = await missionStore();
+    return Response.json({ totals: await store.count(city, indiaDay()) });
   } catch {
     return Response.json(
       { error: "Community totals unavailable." },
@@ -53,12 +46,8 @@ export async function POST(req: Request) {
     n.toString(16).padStart(2, "0"),
   ).join("");
   try {
-    await env
-      .DB!.prepare(
-        "INSERT OR IGNORE INTO contributions (city,mission,day,token) VALUES (?,?,?,?)",
-      )
-      .bind(b.city, b.mission, day, hash)
-      .run();
+    const store = await missionStore();
+    await store.record(b.city, b.mission, day, hash);
     return Response.json({ recorded: true, day });
   } catch {
     return Response.json(

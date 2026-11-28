@@ -60,10 +60,10 @@ const hashes = [
 function currentView() {
   return views[hashes.indexOf(location.hash.slice(1))] ?? "Overview";
 }
-function useController() {
-  const [home, setHome] = useState<Home>(() => freshHome());
+function useController(initialDay: string) {
+  const [home, setHome] = useState<Home>(() => freshHome(initialDay));
   const [forecast, setForecast] = useState<Forecast>(() =>
-    sampleForecast("delhi"),
+    sampleForecast("delhi", initialDay),
   );
   const [prev, setPrev] = useState<Forecast>();
   const [ready, setReady] = useState(false);
@@ -300,8 +300,14 @@ function useController() {
   };
 }
 const Context = createContext<ReturnType<typeof useController> | null>(null);
-export function Provider({ children }: { children: ReactNode }) {
-  const value = useController();
+export function Provider({
+  children,
+  initialDay,
+}: {
+  children: ReactNode;
+  initialDay: string;
+}) {
+  const value = useController(initialDay);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 export function useAir() {

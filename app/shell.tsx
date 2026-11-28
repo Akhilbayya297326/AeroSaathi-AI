@@ -338,9 +338,9 @@ function Shell() {
     </div>
   );
 }
-export default function App() {
+export default function App({ initialDay }: { initialDay: string }) {
   return (
-    <Provider>
+    <Provider initialDay={initialDay}>
       <Shell />
     </Provider>
   );

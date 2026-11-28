@@ -4,7 +4,7 @@
 
 A household in New Delhi has a fixed school drop-off, an office commute and a flexible evening walk. When the noon forecast worsens, which activities should change? AeroSaathi models the commitments, ranks feasible alternatives and records the evidence behind each accepted decision.
 
-[Open the application](https://aerosaathi-clean-air-studio.banudeep1234.chatgpt.site) · [Watch or download the captioned walkthrough](demo/aerosaathi-walkthrough.webm) · [Submission copy](SUBMISSION.md)
+[Watch the captioned walkthrough on Drive](https://drive.google.com/file/d/1Jee41yQkB0swhutBWnBRiBrsWROCpSiG/view) · [Download the video](demo/aerosaathi-walkthrough.webm) · [Submission copy](SUBMISSION.md)
 
 ## Try the household scenario
 
@@ -37,22 +37,22 @@ npm ci
 npm test
 npm run typecheck
 npm run build
-npm run db:local
+npm run lint
 npm start -- --port 4173
 ~~~
 
-Open [the local app](http://127.0.0.1:4173). The database command initializes a **new** local database. Run it once for that database. Local Wrangler data lives in the ignored `.wrangler/state` directory. For hot reload, use `npm run dev`. The built preview is the reference for integration checks.
+Open [the local app](http://127.0.0.1:4173). The mission store initializes its schema on first use. Without a database URL, SQLite persists in the ignored `.data/` directory. For hot reload, use `npm run dev`. The built preview is the reference for integration checks.
 
-With the preview running, use `npm run test:api` in a second terminal. It covers the rendered page, validation, extraction and idempotent D1 completions. Community test writes are restricted to loopback. Unit tests cover IST rollover, AQI categories, graph scope, hard constraints, cumulative exposure, receipts, cost factors, privacy boundaries and provider failures.
+With the preview running, use `npm run test:api` in a second terminal. It covers the rendered page, validation, extraction and idempotent database completions. Community test writes are restricted to loopback. Unit tests cover IST rollover, AQI categories, graph scope, hard constraints, cumulative exposure, receipts, cost factors, privacy boundaries and provider failures.
 
 ## Architecture
 
-The app uses React, TypeScript, Next.js App Router conventions with Vinext, and a Cloudflare Worker with a D1 database. No browser account or precise location is required. City choice, profiles, schedules and receipts stay on the device. The server caches live forecasts for 30 minutes, coalesces concurrent requests and enforces bounded JSON input, same-origin browser writes, provider timeouts and per-instance rate limits.
+The app uses React, TypeScript and Next.js App Router on Node 24. The mission store supports managed PostgreSQL and a built-in SQLite fallback. No browser account or precise location is required. City choice, profiles, schedules and receipts stay on the device. The server caches live forecasts for 30 minutes, coalesces concurrent requests and enforces bounded JSON input, same-origin browser writes, provider timeouts and per-instance rate limits.
 
 - `lib/model.ts` defines the household, forecast, activities and receipt types and the labeled demo fixture.
 - `lib/engine.ts` validates the graph, integrates exposure across hourly boundaries, generates options and ranks changes in chronological order. The search is a bounded household heuristic. A global optimum is not guaranteed.
 - `lib/forecast.ts`, `lib/indoor.ts` and `lib/copilot.ts` keep provider decoding, indoor guidance and localized explanations independently testable.
-- `app/api/` owns provider calls and mission aggregation. `drizzle/` contains the versioned D1 migration.
+- `app/api/` owns provider calls and mission aggregation. `lib/mission-store.ts` owns database initialization, parameterized statements and duplicate protection. The Render Blueprint wires its service to managed PostgreSQL. A direct deployment without `DATABASE_URL` uses instance-local SQLite. A free host can clear that disk on restart or redeploy.
 - `app/` contains the interactive graph, simulator, ledger, dashboard and accessible native form controls.
 
 ### Data and assumptions
@@ -67,11 +67,10 @@ The app uses React, TypeScript, Next.js App Router conventions with Vinext, and 
 
 ### Optional Gemini configuration
 
-Set `GEMINI_API_KEY` as a **server-side Worker secret** for provider-assisted routine extraction and explanation selection. The default model is `gemini-3.5-flash-lite`, with an optional `GEMINI_MODEL` override. For local development, use an ignored `.dev.vars` file. No keys are bundled into the browser.
+Set `GEMINI_API_KEY` as a **server environment variable** for provider-assisted routine extraction and explanation selection. The default model is `gemini-3.5-flash-lite`, with an optional `GEMINI_MODEL` override. For local development, use an ignored `.env.local` file. No keys are bundled into the browser.
 
 The submitted configuration uses the explicitly labeled **Local rules** fallback. The code validates structured output, rejects incomplete provider responses and asks for clarification when routine details are missing. The app controls the numeric calculations, source-linked guidance and translations. A sample query or routine can contain personal information, so the interface explains when entered text may be sent to the configured service. [Gemini structured output API](https://ai.google.dev/api/generate-content)
 
 ### Artwork
 
 The Delhi cityscape is a project-specific illustration generated with built-in ImageGen. The brief called for a lavender block-printed Delhi dawn with India Gate, an elevated blue Metro train, a peach sun and open space at the left. The optimized [WebP asset](public/assets/delhi.webp) is included in the repository.
-

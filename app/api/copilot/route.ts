@@ -1,4 +1,3 @@
-import { env } from "cloudflare:workers";
 import {
   copy,
   localTopic,
@@ -36,7 +35,7 @@ export async function POST(req: Request) {
     b.task === "extract"
       ? { draft: parseRoutine(b.text) }
       : { topic: localTopic(b.text) };
-  const key = env.GEMINI_API_KEY;
+  const key = process.env.GEMINI_API_KEY;
   if (!key) return Response.json({ ...fallback, provider: "Local rules" });
   const extract = b.task === "extract";
   const schema = extract
@@ -68,7 +67,7 @@ export async function POST(req: Request) {
         required: ["topic", "secondary"],
       };
   try {
-    const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const url =
       "https://generativelanguage.googleapis.com/v1beta/models/" +
       encodeURIComponent(model) +

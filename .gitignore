@@ -1,4 +1,6 @@
 # Dependencies
+/.data/
+/.vercel/
 /node_modules/
 /.pnp
 .pnp.*
