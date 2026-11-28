@@ -4,7 +4,7 @@
 
 A household in New Delhi has a fixed school drop-off, an office commute and a flexible evening walk. When the noon forecast worsens, which activities should change? AeroSaathi models the commitments, ranks feasible alternatives and records the evidence behind each accepted decision.
 
-[Watch the captioned walkthrough on Drive](https://drive.google.com/file/d/1Jee41yQkB0swhutBWnBRiBrsWROCpSiG/view) · [Download the video](demo/aerosaathi-walkthrough.webm) · [Submission copy](SUBMISSION.md)
+[Open AeroSaathi AI](https://aerosaathi-ai.onrender.com) · [Watch the captioned walkthrough on Drive](https://drive.google.com/file/d/1Jee41yQkB0swhutBWnBRiBrsWROCpSiG/view) · [Download the video](demo/aerosaathi-walkthrough.webm) · [Submission copy](SUBMISSION.md)
 
 ## Try the household scenario
 

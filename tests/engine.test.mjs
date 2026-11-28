@@ -217,6 +217,18 @@ test("write boundary validates origin, byte limit and content type", async () =>
   await assert.rejects(input(req('"large"'), 2));
   await assert.rejects(input(req("{}", { "content-type": "text/plain" })));
 });
+test("browser writes survive an internal Next.js URL rewrite", async () => {
+  const request = new Request("http://localhost:4173/api/copilot", {
+    method: "POST",
+    body: "{}",
+    headers: {
+      "content-type": "application/json",
+      host: "127.0.0.1:4173",
+      origin: "http://127.0.0.1:4173",
+    },
+  });
+  assert.deepEqual(await input(request), {});
+});
 test("rate limiter caps bursts", () => {
   const r = new Request("https://example.test/");
   assert.equal(limited(r, "test", 1), false);

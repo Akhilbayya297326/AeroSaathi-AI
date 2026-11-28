@@ -4,7 +4,7 @@
 
 **Public repository** — [AeroSaathi AI on GitHub](https://github.com/Akhilbayya297326/AeroSaathi-AI)
 
-**Deployed application** — Use the verified production URL in the repository README.
+**Deployed application** — [AeroSaathi AI on Render](https://aerosaathi-ai.onrender.com)
 
 **Demo file** — [Captioned walkthrough](demo/aerosaathi-walkthrough.webm). [Google Drive video](https://drive.google.com/file/d/1Jee41yQkB0swhutBWnBRiBrsWROCpSiG/view). Verify that judges can view the video before submitting.
 

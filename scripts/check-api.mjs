@@ -4,7 +4,10 @@ const url = (path) => new URL(path, origin);
 const post = (path, body) =>
   fetch(url(path), {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      origin: new URL(origin).origin,
+    },
     body: JSON.stringify(body),
   });
 assert.match(await (await fetch(url("/"))).text(), /Household overview/);

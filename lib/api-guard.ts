@@ -1,7 +1,23 @@
 const windows = new Map<string, { start: number; count: number }>();
 export async function input(req: Request, max = 4096) {
   const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(req.url).origin) throw new Error("origin");
+  if (origin) {
+    const browser = new URL(origin);
+    const target = new URL(req.url);
+    // Next can construct an internal localhost URL even on a public request.
+    // The real browser Host or the platform's fixed public origin is authoritative.
+    const sameHost =
+      browser.host === req.headers.get("host") &&
+      browser.protocol === target.protocol;
+    if (
+      browser.origin !== origin ||
+      !["http:", "https:"].includes(browser.protocol) ||
+      (origin !== target.origin &&
+        origin !== process.env.RENDER_EXTERNAL_URL &&
+        !sameHost)
+    )
+      throw new Error("origin");
+  }
   if (!req.headers.get("content-type")?.includes("application/json"))
     throw new Error("type");
   const reader = req.body?.getReader();
