@@ -1,60 +1,88 @@
-const windows = new Map<string, { start: number; count: number }>();
-export async function input(req: Request, max = 4096) {
-  const origin = req.headers.get("origin");
-  if (origin) {
-    const browser = new URL(origin);
-    const target = new URL(req.url);
-    // Next can construct an internal localhost URL even on a public request.
-    // The real browser Host or the platform's fixed public origin is authoritative.
-    const sameHost =
-      browser.host === req.headers.get("host") &&
-      browser.protocol === target.protocol;
-    if (
-      browser.origin !== origin ||
-      !["http:", "https:"].includes(browser.protocol) ||
-      (origin !== target.origin &&
-        origin !== process.env.RENDER_EXTERNAL_URL &&
-        !sameHost)
-    )
-      throw new Error("origin");
+import { isIP } from "node:net";
+
+function checkOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  if (origin === null) return;
+  const browser = new URL(origin);
+  const target = new URL(request.url);
+  // Next can reconstruct an internal URL behind a reverse proxy.
+  const sameHost =
+    browser.host === request.headers.get("host") &&
+    browser.protocol === target.protocol;
+  if (
+    browser.origin !== origin ||
+    !["http:", "https:"].includes(browser.protocol) ||
+    (origin !== target.origin &&
+      origin !== process.env.RENDER_EXTERNAL_URL &&
+      !sameHost)
+  ) {
+    throw new Error("Invalid origin");
   }
-  if (!req.headers.get("content-type")?.includes("application/json"))
-    throw new Error("type");
-  const reader = req.body?.getReader();
-  if (!reader) throw new Error("body");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  while (true) {
-    const r = await reader.read();
-    if (r.done) break;
-    size += r.value.length;
-    if (size > max) {
-      await reader.cancel();
-      throw new Error("size");
-    }
-    chunks.push(r.value);
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const c of chunks) {
-    bytes.set(c, offset);
-    offset += c.length;
-  }
-  return JSON.parse(new TextDecoder().decode(bytes));
 }
-export function limited(req: Request, group: string, limit: number) {
-  const now = Date.now(),
-    key = group + "-" + (req.headers.get("cf-connecting-ip") ?? "local");
-  const b = windows.get(key);
-  if (!b || now - b.start > 60_000) {
-    if (windows.size >= 4096) {
-      for (const [k, v] of windows)
-        if (now - v.start > 60_000) windows.delete(k);
-      if (windows.size >= 4096) return true;
+
+export async function input(
+  request: Request,
+  maxBytes = 4096,
+): Promise<unknown> {
+  checkOrigin(request);
+  const mediaType = request.headers
+    .get("content-type")
+    ?.split(";", 1)[0]
+    .trim()
+    .toLowerCase();
+  if (mediaType !== "application/json") throw new Error("Expected JSON");
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error("Missing body");
+
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let byteCount = 0;
+  let json = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      byteCount += value.byteLength;
+      if (byteCount > maxBytes) throw new Error("Body too large");
+      json += decoder.decode(value, { stream: true });
     }
-    windows.set(key, { start: now, count: 1 });
-    return false;
+    return JSON.parse(json + decoder.decode()) as unknown;
+  } catch (error) {
+    await reader.cancel();
+    throw error;
+  } finally {
+    reader.releaseLock();
   }
-  b.count++;
-  return b.count > limit;
+}
+
+// One bounded set of minute-long windows per server instance.
+export function createRateLimiter(now = Date.now, capacity = 4096) {
+  const windows = new Map<string, { expires: number; count: number }>();
+  return function exceedsLimit(key: string, maximum: number) {
+    const time = now();
+    const current = windows.get(key);
+    if (current && time < current.expires) {
+      if (current.count >= maximum) return true;
+      current.count++;
+      return false;
+    }
+    if (current) windows.delete(key);
+    if (windows.size >= capacity) {
+      // Every window has the same lifetime. Renewals are appended, so the
+      // first entry is the first eligible for reuse.
+      const oldest = windows.entries().next();
+      if (oldest.done || time < oldest.value[1].expires) return true;
+      windows.delete(oldest.value[0]);
+    }
+    windows.set(key, { expires: time + 60_000, count: 1 });
+    return false;
+  };
+}
+
+const exceedsLimit = createRateLimiter();
+export function limited(request: Request, group: string, limit: number) {
+  const address =
+    process.env.RENDER === "true" &&
+    request.headers.get("x-forwarded-for")?.split(",", 1)[0].trim();
+  const client = address && isIP(address) ? address : "shared";
+  return exceedsLimit(group + ":" + client, limit);
 }

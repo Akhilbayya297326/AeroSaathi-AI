@@ -6,6 +6,9 @@ export const cities = {
   kolkata: { name: "Kolkata", lat: 22.5726, lon: 88.3639 },
 } as const;
 export type City = keyof typeof cities;
+export function isCity(value: unknown): value is City {
+  return typeof value === "string" && Object.hasOwn(cities, value);
+}
 export const modes = [
   "none",
   "walk",
@@ -268,22 +271,42 @@ export const factorSource =
   "https://www.oecd.org/content/dam/oecd/en/publications/reports/2023/08/life-cycle-assessment-of-passenger-transport_9e2ebe5e/2d11e416-en.pdf";
 export const forecastSource = "https://open-meteo.com/en/docs/air-quality-api";
 export const money = (v: number) => "₹" + Math.round(v).toLocaleString("en-IN");
-export function validForecast(f: unknown): f is Forecast {
-  if (!f || typeof f !== "object") return false;
-  const x = f as Forecast;
+function isHour(value: unknown): value is Hour {
+  if (value === null || typeof value !== "object") return false;
+  const { aqi, pm25, pm10 } = value as Record<string, unknown>;
+  return [aqi, pm25, pm10].every(
+    (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 5000,
+  );
+}
+
+export function validForecast(value: unknown): value is Forecast {
+  if (value === null || typeof value !== "object") return false;
+  const { city, source, day, fetched, hours } = value as Record<
+    string,
+    unknown
+  >;
   return (
-    Object.hasOwn(cities, x.city) &&
-    ["sample", "scenario", "live"].includes(x.source) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(x.day) &&
-    Number.isFinite(Date.parse(x.fetched)) &&
-    Array.isArray(x.hours) &&
-    x.hours.length === 24 &&
-    x.hours.every(
-      (h) =>
-        h &&
-        [h.aqi, h.pm25, h.pm10].every(
-          (n) => Number.isFinite(n) && n >= 0 && n <= 5000,
-        ),
-    )
+    isCity(city) &&
+    (source === "sample" || source === "scenario" || source === "live") &&
+    typeof day === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+    typeof fetched === "string" &&
+    Number.isFinite(Date.parse(fetched)) &&
+    Array.isArray(hours) &&
+    hours.length === 24 &&
+    Array.from(hours).every(isHour)
+  );
+}
+
+export function isLiveForecastFor(
+  value: unknown,
+  city: City,
+  day: string,
+): value is Forecast {
+  return (
+    validForecast(value) &&
+    value.source === "live" &&
+    value.city === city &&
+    value.day === day
   );
 }

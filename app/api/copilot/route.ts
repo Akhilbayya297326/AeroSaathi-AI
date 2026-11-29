@@ -15,7 +15,9 @@ export async function POST(req: Request) {
     );
   let b;
   try {
-    b = await input(req);
+    const body = await input(req);
+    if (!body || typeof body !== "object") throw new Error("Expected an object");
+    b = body as Record<string, unknown>;
   } catch {
     return Response.json({ error: "Invalid request." }, { status: 400 });
   }
@@ -24,8 +26,8 @@ export async function POST(req: Request) {
     typeof b.text !== "string" ||
     b.text.length > 950 ||
     !b.text.trim() ||
-    !Object.hasOwn(copy, b.lang) ||
-    !["explain", "extract"].includes(b.task)
+    typeof b.lang !== "string" || !Object.hasOwn(copy, b.lang) ||
+    (b.task !== "explain" && b.task !== "extract")
   )
     return Response.json(
       { error: "Check the question and language." },
