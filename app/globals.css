@@ -1357,11 +1357,13 @@ input[type="checkbox"] {
 }
 @media (max-width: 780px) {
   .sidebar {
+    visibility: hidden;
     transform: translateX(-102%);
     transition: transform 0.18s ease;
     width: 232px;
   }
   .sidebar.open {
+    visibility: visible;
     transform: translateX(0);
   }
   .scrim {

@@ -43,7 +43,15 @@ npm start -- --port 4173
 
 Open [the local app](http://127.0.0.1:4173). The mission store initializes its schema on first use. Without a database URL, SQLite persists in the ignored `.data/` directory. For hot reload, use `npm run dev`. The built preview is the reference for integration checks.
 
-With the preview running, use `npm run test:api` in a second terminal. It covers the rendered page, validation, extraction and idempotent database completions. Community test writes are restricted to loopback. Unit tests cover IST rollover, AQI categories, graph scope, hard constraints, cumulative exposure, receipts, cost factors, privacy boundaries and provider failures.
+## Verification
+
+| Command | What it checks |
+| --- | --- |
+| `npm run test:coverage` | Runs the Node tests with a 90% line and 80% branch coverage threshold across the library modules exercised. Forecast fixtures and simulated Gemini responses keep the tests reproducible without external credentials. |
+| `npm run test:api` | Checks the running production server on port 4173. Includes input validation, browser headers and concurrent mission retries. The tests that submit contributions run only on loopback. |
+| `npm run test:e2e` | Starts a separate production server on port 4174 with an isolated SQLite database. Chromium exercises keyboard navigation, plan approval, receipt export, reload persistence and forecast failure. |
+
+Before the first browser run, use `npx playwright install chromium` and `npm run build`. On each push, GitHub Actions installs from the lockfile, lints, type-checks, runs unit coverage, builds the app and exercises both PostgreSQL (HTTP tests) and SQLite (browser tests). [View verification runs](https://github.com/Akhilbayya297326/AeroSaathi-AI/actions/workflows/verify.yml)
 
 ## Architecture
 
@@ -53,7 +61,8 @@ The app uses React, TypeScript and Next.js App Router on Node 24. The mission st
 - `lib/engine.ts` validates the graph, integrates exposure across hourly boundaries, generates options and ranks changes in chronological order. The search is a bounded household heuristic. A global optimum is not guaranteed.
 - `lib/forecast.ts`, `lib/indoor.ts` and `lib/copilot.ts` keep provider decoding, indoor guidance and localized explanations independently testable.
 - `app/api/` owns provider calls and mission aggregation. `lib/mission-store.ts` owns database initialization, parameterized statements and duplicate protection. The Render Blueprint wires its service to managed PostgreSQL. A direct deployment without `DATABASE_URL` uses instance-local SQLite. A free host can clear that disk on restart or redeploy.
-- `app/` contains the interactive graph, simulator, ledger, dashboard and accessible native form controls.
+- `lib/household-state.ts` restores saved household data, preserves usable receipts and checks dependencies before reactivating a deferred commitment on a new IST day.
+- `app/twin.tsx` presents the planner. `app/activity-editor.tsx` owns draft review and editing. The simulator, indoor assessment, ledger, community missions and copilot have their own components under `app/features/`.
 
 ### Data and assumptions
 

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cities, forecastSource, type City, type Person } from "../lib/model";
 import { useAir, Provider, views, type View } from "./workspace";
 import { Icon, Modal, type IconName } from "./ui";
@@ -198,7 +198,25 @@ function DataDialog() {
 function Shell() {
   const { home, view, nav, dialog, setDialog, cityChange, notice } = useAir(),
     [menu, setMenu] = useState(false);
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  function closeMenu() {
+    setMenu(false);
+    menuToggle.current?.focus();
+  }
+  useEffect(() => {
+    if (!menu) return;
+    sidebar.current
+      ?.querySelector<HTMLButtonElement>('[aria-current="page"]')
+      ?.focus();
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [menu]);
   function go(v: View) {
+    if (menu) document.getElementById("main")?.focus();
     nav(v);
     setMenu(false);
   }
@@ -229,10 +247,14 @@ function Shell() {
         <button
           className="scrim"
           aria-label="Close navigation"
-          onClick={() => setMenu(false)}
+          onClick={closeMenu}
         />
       )}
-      <aside className={"sidebar " + (menu ? "open" : "")}>
+      <aside
+        ref={sidebar}
+        id="workspace-navigation"
+        className={"sidebar " + (menu ? "open" : "")}
+      >
         <button
           className="brand"
           onClick={() => go("Overview")}
@@ -275,7 +297,9 @@ function Shell() {
           <div className="breadcrumbs">
             <button
               className="iconbtn menu-toggle"
-              aria-label="Open navigation"
+              ref={menuToggle}
+              aria-controls="workspace-navigation"
+              aria-label={menu ? "Hide navigation" : "Open navigation"}
               aria-expanded={menu}
               onClick={() => setMenu(!menu)}
             >

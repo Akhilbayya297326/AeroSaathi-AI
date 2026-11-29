@@ -24,6 +24,60 @@ const zero = (): Metrics => ({
   minutes: 0,
   km: 0,
 });
+function activityIssue(value: unknown): string | null {
+  if (!value || typeof value !== "object") return "Choose a valid activity.";
+  const a = value as Record<string, unknown>;
+  if (
+    typeof a.id !== "string" ||
+    !a.id ||
+    typeof a.person !== "string" ||
+    !a.person ||
+    typeof a.title !== "string" ||
+    !a.title.trim() ||
+    a.title.length > 80
+  )
+    return "Choose a household member and an activity name (1–80 characters).";
+  if (
+    typeof a.place !== "string" ||
+    typeof a.after !== "string" ||
+    ![a.fixed, a.optional, a.indoorOption].every(
+      (v) => typeof v === "boolean",
+    ) ||
+    ![a.deferred, a.combined].every(
+      (v) => v === undefined || typeof v === "boolean",
+    )
+  )
+    return "Check the activity location, prerequisite and preferences.";
+  if (
+    typeof a.start !== "number" ||
+    typeof a.duration !== "number" ||
+    typeof a.outside !== "number" ||
+    ![a.start, a.duration, a.outside].every(Number.isInteger) ||
+    a.start < 0 ||
+    a.duration < 1 ||
+    a.start + a.duration > 1440 ||
+    a.outside < 0 ||
+    a.outside > a.duration
+  )
+    return "Use a same-day time interval and outdoor minutes within its duration.";
+  if (
+    !modes.some((mode) => mode === a.mode) ||
+    typeof a.distance !== "number" ||
+    !Number.isFinite(a.distance) ||
+    a.distance < 0 ||
+    a.distance > 200 ||
+    (a.mode === "none" && a.distance !== 0)
+  )
+    return "Check the travel mode and distance (0–200 km).";
+  if (a.deferred && !a.optional)
+    return "Only an optional activity can be deferred.";
+  return null;
+}
+
+export function isActivity(value: unknown): value is Activity {
+  return activityIssue(value) === null;
+}
+
 export function measure(a: Activity, f: Forecast): Metrics {
   if (a.deferred) return zero();
   // Spread the outdoor minutes uniformly over the activity's time interval.
@@ -55,40 +109,18 @@ export function totals(list: Activity[], f: Forecast): Metrics {
 export function conflicts(list: Activity[], members: Person[]): string | null {
   if (list.length > 50)
     return "A household can plan up to 50 activities per day.";
-  if (new Set(list.map((a) => a.id)).size !== list.length)
-    return "Each activity needs a unique ID.";
+  const byId = new Map<string, Activity>();
+  const memberIds = new Set(members.map((member) => member.id));
+  for (const activity of list) {
+    const issue = activityIssue(activity);
+    if (issue) return issue;
+    if (!memberIds.has(activity.person))
+      return "Choose a household member for this activity.";
+    if (byId.has(activity.id)) return "Each activity needs a unique ID.";
+    byId.set(activity.id, activity);
+  }
   for (const a of list) {
-    if (
-      !a ||
-      typeof a.id !== "string" ||
-      !a.id ||
-      typeof a.title !== "string" ||
-      !a.title.trim() ||
-      a.title.length > 80 ||
-      !members.some((p) => p.id === a.person)
-    )
-      return "Choose a household member and an activity name (1–80 characters).";
-    if (
-      ![a.start, a.duration, a.outside].every(Number.isInteger) ||
-      a.duration < 1 ||
-      a.start < 0 ||
-      a.start + a.duration > 1440 ||
-      a.outside < 0 ||
-      a.outside > a.duration
-    )
-      return "Use a same-day time interval and outdoor minutes within its duration.";
-    if (
-      !modes.includes(a.mode) ||
-      !Number.isFinite(a.distance) ||
-      a.distance < 0 ||
-      a.distance > 200 ||
-      (!["car", "metro", "bus", "motorbike", "walk"].includes(a.mode) &&
-        a.distance !== 0)
-    )
-      return "Check the travel mode and distance (0–200 km).";
-    if (a.deferred && !a.optional)
-      return "Only an optional activity can be deferred.";
-    const dep = list.find((b) => b.id === a.after);
+    const dep = byId.get(a.after);
     if (
       a.after &&
       (!dep ||
@@ -115,7 +147,7 @@ export function conflicts(list: Activity[], members: Person[]): string | null {
     while (link) {
       if (seen.has(link.id)) return "Dependencies cannot form a loop.";
       seen.add(link.id);
-      link = list.find((b) => b.id === link!.after);
+      link = byId.get(link.after);
     }
   }
   return null;
@@ -139,24 +171,35 @@ function canCombine(a: Activity, list: Activity[]) {
   );
 }
 export function affected(list: Activity[], f: Forecast, previous?: Forecast) {
-  const direct = new Set(
-    list
-      .filter(
-        (a) =>
-          !a.deferred &&
-          a.outside > 0 &&
-          (previous
-            ? Math.abs(measure(a, f).exposure - measure(a, previous).exposure) >
-              0.01
-            : !a.fixed && measure(a, f).exposure / a.outside >= 35),
+  const direct = new Set<string>();
+  const dependents = new Map<string, string[]>();
+  for (const activity of list) {
+    if (activity.deferred) continue;
+    const siblings = dependents.get(activity.after);
+    if (siblings) siblings.push(activity.id);
+    else dependents.set(activity.after, [activity.id]);
+    if (activity.outside === 0) continue;
+    if (!previous) {
+      if (
+        !activity.fixed &&
+        measure(activity, f).exposure / activity.outside >= 35
       )
-      .map((a) => a.id),
-  );
+        direct.add(activity.id);
+      continue;
+    }
+    const startHour = Math.floor(activity.start / 60);
+    const endHour = Math.ceil((activity.start + activity.duration) / 60);
+    for (let hour = startHour; hour < endHour; hour++) {
+      if (f.hours[hour].pm25 !== previous.hours[hour].pm25) {
+        direct.add(activity.id);
+        break;
+      }
+    }
+  }
   const all = new Set(direct);
-  for (let n = 0; n < list.length; n++) {
-    const size = all.size;
-    for (const a of list) if (all.has(a.after)) all.add(a.id);
-    if (all.size === size) break;
+  // Set iteration also visits newly added descendants, once per activity.
+  for (const id of all) {
+    for (const dependent of dependents.get(id) ?? []) all.add(dependent);
   }
   return { direct, all };
 }
@@ -166,6 +209,14 @@ export const strategies = [
   "Lowest cost",
 ] as const;
 export type Strategy = (typeof strategies)[number];
+const objectiveWeights = {
+  Balanced: { exposure: 1, carbon: 0.65, cost: 0.6, effort: 0.55 },
+  "Protection first": { exposure: 1.8, carbon: 0.25, cost: 0.12, effort: 0.32 },
+  "Lowest cost": { exposure: 0.35, carbon: 0.2, cost: 2.2, effort: 0.6 },
+} satisfies Record<
+  Strategy,
+  Record<"exposure" | "carbon" | "cost" | "effort", number>
+>;
 export type Option = { kind: string; activity: Activity; effort: number };
 export function options(
   a: Activity,
@@ -235,21 +286,18 @@ export function propose(
   const changes: Change[] = [];
   const notes = new Set<string>();
   let effort = 0;
-  const w =
-    strategy === "Protection first"
-      ? [1.8, 0.25, 0.12, 0.32]
-      : strategy === "Lowest cost"
-        ? [0.35, 0.2, 2.2, 0.6]
-        : [1, 0.65, 0.6, 0.55];
+  const weights = objectiveWeights[strategy];
+  const before = totals(list, f);
+  let runningCost = before.cost;
   for (const original of [...list].sort((a, b) => a.start - b.start)) {
     if (!scope.has(original.id)) continue;
     const idx = result.findIndex((a) => a.id === original.id),
       person = members.find((p) => p.id === original.person)!;
     const base = measure(original, f);
-    const maxCost = totals(result, f).cost;
-    let best: Option = options(original, result, person)[0],
+    const candidates = options(original, result, person);
+    let best: Option = candidates[0],
       bestScore = Infinity;
-    for (const opt of options(original, result, person)) {
+    for (const opt of candidates) {
       const next = result.map((a, i) => (i === idx ? opt.activity : a));
       const issue = conflicts(next, members);
       if (issue) {
@@ -257,16 +305,19 @@ export function propose(
         continue;
       }
       const m = measure(opt.activity, f);
-      if (maxCost - base.cost + m.cost > Math.max(budget, maxCost) + 0.001) {
+      if (
+        runningCost - base.cost + m.cost >
+        Math.max(budget, runningCost) + 0.001
+      ) {
         notes.add("A higher-cost option exceeds the daily travel budget.");
         continue;
       }
       const score =
-        (w[0] * (person.sensitive ? 1.45 : 1) * m.exposure) /
+        (weights.exposure * (person.sensitive ? 1.45 : 1) * m.exposure) /
           Math.max(600, base.exposure) +
-        (w[1] * m.carbon) / Math.max(0.4, base.carbon) +
-        (w[2] * m.cost) / Math.max(25, base.cost) +
-        w[3] * opt.effort +
+        (weights.carbon * m.carbon) / Math.max(0.4, base.carbon) +
+        (weights.cost * m.cost) / Math.max(25, base.cost) +
+        weights.effort * opt.effort +
         (opt.activity.deferred ? 1.45 : 0);
       if (score < bestScore) {
         best = opt;
@@ -278,6 +329,7 @@ export function propose(
         original.title + " is fixed at its original time and duration.",
       );
     if (best.kind !== "Keep commitment") {
+      runningCost += measure(best.activity, f).cost - base.cost;
       result[idx] = best.activity;
       effort += best.effort;
       changes.push({
@@ -296,7 +348,7 @@ export function propose(
     name: strategy,
     activities: result,
     changes,
-    before: totals(list, f),
+    before,
     chosen,
     effort,
     notes: [...notes],

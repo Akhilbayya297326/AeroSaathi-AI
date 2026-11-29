@@ -9,6 +9,15 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: integration_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,15 +27,18 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - run: npm run test:coverage
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
-      - name: Exercise the production HTTP server and storage
+      - name: Exercise the production HTTP server and PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:integration_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: |
           npm start -- --port 4173 > "$RUNNER_TEMP/aerosaathi.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --retry 20 --retry-connrefused --retry-delay 1 --output /dev/null http://127.0.0.1:4173/
           npm run test:api
-
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

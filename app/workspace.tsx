@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -13,14 +14,14 @@ import {
   indiaDay,
   sampleForecast,
   smogScenario,
-  validForecast,
-  cities,
+  isLiveForecastFor,
   type Home,
   type Forecast,
   type City,
   type Receipt,
 } from "../lib/model";
-import { conflicts, affected, type Plan } from "../lib/engine";
+import { advanceDay, restoreHome } from "../lib/household-state";
+import { affected, type Plan } from "../lib/engine";
 export const views = [
   "Overview",
   "Decision Twin",
@@ -83,44 +84,14 @@ function useController(initialDay: string) {
   useEffect(() => {
     // Restore the browser snapshot after the server-rendered sample has hydrated.
     const restore = requestAnimationFrame(() => {
-      const day = indiaDay(),
-        initial = freshHome(day);
-      let saved = readLocal<Home>("aero-house-v1", initial);
-      try {
-        if (
-          saved.version !== 1 ||
-          !Object.hasOwn(cities, saved.city) ||
-          !Array.isArray(saved.members) ||
-          !saved.members.length ||
-          !Array.isArray(saved.receipts) ||
-          conflicts(saved.activities, saved.members)
-        )
-          saved = initial;
-      } catch {
-        saved = initial;
-      }
-      if (saved.day !== day)
-        saved = {
-          ...saved,
-          day,
-          activities: saved.activities.map((a) => ({
-            ...a,
-            deferred: false,
-            combined: false,
-          })),
-        };
+      const day = indiaDay();
+      const saved = restoreHome(readLocal("aero-house-v1", null), day);
       setHome(saved);
       const cache = readLocal<Forecast | null>(
         "aero-forecast-" + saved.city,
         null,
       );
-      if (
-        cache &&
-        validForecast(cache) &&
-        cache.city === saved.city &&
-        cache.day === day &&
-        cache.source === "live"
-      ) {
+      if (isLiveForecastFor(cache, saved.city, day)) {
         setForecast(cache);
         setStatus("Cached live forecast");
         liveMode.current = true;
@@ -176,9 +147,10 @@ function useController(initialDay: string) {
       const res = await fetch("/api/forecast?city=" + city, {
         signal: AbortSignal.timeout(12000),
       });
-      if (!res.ok) throw 0;
+      if (!res.ok) throw new Error("Forecast unavailable");
       const f: unknown = await res.json();
-      if (!validForecast(f) || f.city !== city || f.day !== indiaDay()) throw 0;
+      if (!isLiveForecastFor(f, city, indiaDay()))
+        throw new Error("Unexpected forecast");
       if (active.current !== ticket) return;
       writeLocal("aero-forecast-" + city, f);
       if (
@@ -190,12 +162,7 @@ function useController(initialDay: string) {
     } catch {
       if (active.current !== ticket) return;
       const cached = readLocal<Forecast | null>("aero-forecast-" + city, null);
-      if (
-        cached &&
-        validForecast(cached) &&
-        cached.city === city &&
-        cached.day === indiaDay()
-      ) {
+      if (isLiveForecastFor(cached, city, indiaDay())) {
         applyForecast(cached, "Offline · cached forecast");
       } else {
         applyForecast(sampleForecast(city), "Offline · sample forecast");
@@ -231,15 +198,7 @@ function useController(initialDay: string) {
   const refreshActiveDay = useEffectEvent(() => {
     const today = indiaDay();
     if (houseRef.current.day !== today) {
-      setHome((h) => ({
-        ...h,
-        day: today,
-        activities: h.activities.map((a) => ({
-          ...a,
-          deferred: false,
-          combined: false,
-        })),
-      }));
+      setHome((h) => advanceDay(h, today));
       setPrev(undefined);
       setForecast(sampleForecast(houseRef.current.city, today));
       setStatus("Illustrative forecast");
@@ -251,7 +210,10 @@ function useController(initialDay: string) {
     const timer = setInterval(refreshActiveDay, 5 * 60_000);
     return () => clearInterval(timer);
   }, [ready]);
-  const scope = affected(home.activities, forecast, prev);
+  const scope = useMemo(
+    () => affected(home.activities, forecast, prev),
+    [home.activities, forecast, prev],
+  );
   function accept(plan: Plan) {
     if (!plan.changes.length) return;
     const receipt: Receipt = {

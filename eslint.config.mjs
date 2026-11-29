@@ -7,6 +7,8 @@ export default defineConfig([
   globalIgnores([
     ".next/**",
     ".data/**",
+    "test-results/**",
+    "playwright-report/**",
     "dist/**",
     ".vinext/**",
     ".wrangler/**",

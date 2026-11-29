@@ -10,7 +10,7 @@
 
 ## Changes and updates for the platform
 
-AeroSaathi turns a city air forecast into a household plan. Its Decision Twin models commitments and dependencies, traces the activities affected by a smog spike, and ranks feasible alternatives against exposure, emissions, cost and personal constraints. Users can approve changes, compare two routines, assess indoor pollution sources, and record anonymous city mission completions. Each accepted plan has a printable receipt with its forecast, assumptions and estimated impact. Completed actions feed the household ledger. The app labels modeled, simulated, cached and sample data.
+AeroSaathi turns a city air forecast into a household plan. Its Decision Twin models commitments and dependencies, traces the activities affected by a smog spike, and ranks feasible alternatives against exposure, emissions, cost and personal constraints. Users can approve changes, compare two routines, assess indoor pollution sources, and record anonymous city mission completions. Each accepted plan has a printable receipt with its forecast, assumptions and estimated impact. Completed actions feed the household ledger. The app labels modeled, simulated, cached and sample data. This release validates saved routines and Gemini drafts, prevents duplicate mission counts on concurrent retries, and restores feasible commitments after midnight. Automated tests cover planner decisions, provider failures, PostgreSQL and SQLite persistence, keyboard navigation and receipt export.
 
 ## GenAI services and where they are used
 

@@ -77,16 +77,20 @@ export function validDraft(d: unknown): d is Draft {
   );
 }
 export function parseRoutine(s: string): Draft | null {
-  const t =
-    s.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i) ??
-    s.match(/\b(\d{1,2}):(\d{2})\b/);
-  const dur = s.match(/\b(\d+)\s*(?:min(?:ute)?s?)\b/i);
-  if (!t || !dur) return null;
+  const times = [
+    ...s.matchAll(
+      /(?<![\w.:-])(\d{1,2})(?::(\d{2})(?:\s*(am|pm))?|\s*(am|pm))\b/gi,
+    ),
+  ];
+  const durations = [...s.matchAll(/(?<![\w.-])(\d+)\s*min(?:ute)?s?\b/gi)];
+  if (times.length !== 1 || durations.length !== 1) return null;
+  const [t] = times;
+  const meridiem = t[3] ?? t[4];
   let h = Number(t[1]);
   const min = Number(t[2] ?? 0);
-  if (h > 23 || min > 59 || (t[3] && (h < 1 || h > 12))) return null;
-  if (t[3]) h = (h % 12) + (t[3].toLowerCase() === "pm" ? 12 : 0);
-  const duration = Number(dur[1]);
+  if (h > 23 || min > 59 || (meridiem && (h < 1 || h > 12))) return null;
+  if (meridiem) h = (h % 12) + (meridiem.toLowerCase() === "pm" ? 12 : 0);
+  const duration = Number(durations[0][1]);
   const title =
     s
       .split(/\s+(?:at|from)\s+|\d/)[0]
